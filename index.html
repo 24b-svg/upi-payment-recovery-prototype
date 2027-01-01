@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Paid or not? UPI counter prototype</title>
+<meta name="claude:search" content="A two-screen concept prototype of a stuck UPI payment at a shop. Switch scenarios and tap through the customer and counter screens, which share one payment case.">
+<style>
+:root{--bg:#eef1f4;--card:#fff;--ink:#101828;--mute:#475467;--line:#c9d1dc;--act:#1d3fbf;--ok:#0b6b42;--wait:#8a5300;--bad:#a4231b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e131c;--card:#19212e;--ink:#f2f4f7;--mute:#b4bdca;--line:#394457;--act:#9db1ff;--ok:#6fd6a4;--wait:#f5bd5c;--bad:#ff968d;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0e131c;--card:#19212e;--ink:#f2f4f7;--mute:#b4bdca;--line:#394457;--act:#9db1ff;--ok:#6fd6a4;--wait:#f5bd5c;--bad:#ff968d;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;padding:20px}
+main{max-width:860px;margin:auto}
+h1{font-size:1.4rem;margin:0 0 4px}h2{font-size:1rem;margin:0}
+p{margin:8px 0}small,.m{color:var(--mute)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;align-items:center}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
+.scr{background:var(--card);border:2px solid var(--ink);border-radius:24px;padding:20px;min-height:440px}
+.st{font-size:2rem;font-weight:800;line-height:1.15;margin:20px 0 8px}
+.amt{font-size:1.25rem;font-weight:700}
+.ok{color:var(--ok)}.wait{color:var(--wait)}.bad{color:var(--bad)}
+button,select{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:10px 14px;cursor:pointer}
+button.p{background:var(--act);border-color:var(--act);color:var(--card);font-weight:700;width:100%}
+.scr button{width:100%;margin-top:8px}
+button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+.note{border-left:4px solid var(--wait);padding-left:12px;margin:12px 0}
+details{margin-top:20px}
+</style>
+</head>
+<body>
+<main>
+<h1>Paid or not?</h1>
+<p class="m">Concept prototype. No real money, bank or UPI connection.</p>
+<div class="row" id="presets"></div>
+<div class="row">
+<label>Counter network <select id="net"><option value="ok">Normal</option><option value="slow">Slow</option><option value="off">Offline</option></select></label>
+</div>
+<div class="row" id="bank"></div>
+<div class="two">
+<section class="scr" aria-live="polite"><h2>Customer phone</h2><div id="c"></div></section>
+<section class="scr" aria-live="polite"><h2>Shop counter</h2><div id="s"></div></section>
+</div>
+<details><summary>Why this copy, and what it trades off</summary>
+<p><b>“The shop has not received it”</b> stops a debit message being treated as proof. The trade-off is that it may feel like doubt, so the copy blames nobody.</p>
+<p><b>Warning before a retry</b> adds a step at a busy counter to reduce the chance of paying twice.</p>
+<p><b>Only the counter confirms.</b> This protects the shop, but the customer may have to wait or choose another way.</p>
+<p><b>Saving a case</b> frees the queue. It is a record, not a guarantee of payment.</p>
+</details>
+</main>
+<script>
+let S,busy=false,msg='';
+const base={state:'ready',arrived:false,second:null,got:false,goods:null,warn:false,day:0,due:false,visit:false,wait:false,refunded:false,checked:'not yet'};
+const now=()=>new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const P={'Normal confirm':{state:'pending',arrived:true},'Stuck debit':{state:'pending'},'Delayed settlement':{state:'saved',goods:'aside'},'Double-pay refund':{state:'settled',arrived:true,second:'cash',got:true}};
+const b=(label,act,cls='')=>`<button class="${cls}" data-a="${act}" ${busy?'disabled':''}>${label}</button>`;
+const head=(t,c,sub)=>`<div class="st ${c}">${t}</div><p>${sub}</p>`;
+const date=n=>new Date(2026,11,31+n).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
+const open=()=>S.state==='pending'||S.state==='saved';
+function customer(){
+ const s=S.state;
+ if(s==='ready')return head('Pay ₹240','','To: the shop counter')+b('Pay by UPI','pay','p')+b('Simulate payment failing before debit','nodebit');
+ let h='';
+ if(s==='confirmed')h=head('Paid','ok','The shop received ₹240.');
+ if(s==='failed')h=head('Not paid','bad','No money left your account.')+(S.second?`<p>${S.got?'The shop received your cash.':'Give cash at the counter.'}</p>`:b('Try UPI again','restart','p')+b('Pay by cash','cash'));
+ if(open()){
+  h=head(s==='saved'?'Case saved':'Not confirmed yet','wait','₹240 left your account. The shop has not received it.');
+  if(S.second)h+=`<p>${S.got?'The shop received your second payment.':'Second payment: waiting for the counter.'}</p>`;
+  if(S.goods==='aside')h+='<p>Your goods are set aside.</p>';
+  if(S.wait)h+='<p>The shop asked you to wait to one side.</p>';
+  h+=b('Check again','check','p');
+  if(!S.second){
+   h+=S.warn?'<p class="note"><b>You could pay twice.</b> The first payment may still reach the shop.</p>'+b('Pay again by UPI anyway','upi')+b('Pay by cash instead','cash')+b('Set goods aside','aside'):b('Pay another way','warn');
+   if(s==='pending')h+=b('Save case and leave','save');
+  }
+ }
+ if(s==='reversal')h=head('Reversal due','bad',`The shop will not receive this payment. ₹240 is due back by <b>${date(5)}</b> (T+5).`)+`<p class="note"><small>Simulated concept tracking. RBI rules set ₹100 per day compensation after the deadline.${S.day>5?` Simulated amount for ${S.day-5} day(s) late: ₹${(S.day-5)*100}.`:''}</small></p><p class="m">Simulated today: ${date(S.day)}</p>`+b('Advance one day','day');
+ if(open()&&S.due&&!S.got)h=head('Pay later agreed','wait','You have your goods. ₹240 left your account but has not reached the shop.')+b('Check again','check','p');
+ if(s==='reversal'&&S.due&&!S.got)h+='<p>You still owe the shop ₹240.</p>';
+ if(s==='settled'){
+  h=head('Settled later','ok','Your first payment reached the shop.');
+  h+=S.second&&S.got?`<p class="note">You also paid by ${S.second==='cash'?'cash':'UPI'}. ${S.refunded?'The shop marked ₹240 as refunded.':'The shop owes you ₹240.'}</p>`:`<p>${S.goods==='aside'?'Collect your goods at the shop.':'Nothing more to pay.'}</p>`;
+ }
+ return h+'<p class="m">Still stuck? Contact your bank or UPI app support.</p>';
+}
+function shop(){
+ const s=S.state;
+ if(s==='ready')return head('No payment','m','Waiting for a customer.');
+ if(s==='confirmed')return head('Received','ok','<span class="amt">₹240</span>. Hand over the goods.');
+ if(s==='failed')return S.got?head('Cash received','ok','Hand over the goods.'):head('Not received','bad','No money was debited. Take another payment.')+(S.second?b('Cash received','got','p'):'');
+ if(s==='reversal')return S.due&&!S.got?dueView():head('Will not arrive','bad','<span class="amt">₹240</span> is being reversed to the customer.');
+ if(s==='settled'){
+  if(S.second&&S.got)return head(S.refunded?'Refunded':'Refund ₹240','wait',S.refunded?'Second payment returned. Case closed.':'Both payments reached you.')+(S.refunded?'':b('I have returned ₹240','refund','p'));
+  return head('Received later','ok',S.goods==='aside'?'Hand over the goods set aside.':S.due?'Due cleared. Do not collect again.':'₹240 is linked to this case.');
+ }
+ if(S.due&&!S.got)return dueView();
+ let h=head(S.got?'Second payment received':'Do not count as paid',S.got?'ok':'wait',S.got?'Goods can go. First payment is still unconfirmed.':'<span class="amt">₹240</span> not received.');
+ if(S.goods==='aside')h+='<p>Goods set aside.</p>';
+ h+=b('Check again','check','p');
+ if(S.second==='cash'&&!S.got)h+=b('Cash received','got');
+ if(!S.second){h+=S.wait?'<p>Customer is waiting aside. Serve the next person.</p>':b('Ask customer to wait aside','wait');h+=b('Known customer: pay later','later')}
+ return h;
+}
+function dueView(){
+ const gone=S.state==='reversal';
+ if(!S.visit)return head('Pay later','wait','<span class="amt">₹240</span> noted as due from this regular customer. Goods given.')+b('Same customer visits again','visit','p')+(gone?'':b('Check again','check'));
+ return head('Reminder: ₹240 due','wait',gone?'The UPI payment was reversed. Remind the customer privately.':'Check the UPI payment before asking for money.')+(gone?'':b('Check again','check','p'))+b('Received ₹240 now','collect');
+}
+function bank(){
+ if(!open())return '';
+ return '<small>Simulate the bank:</small>'+b('Money reaches shop','arrive')+(S.second?'':b('Payment will be reversed','reverse'));
+}
+function render(){
+ const foot=S.state==='ready'?'':`<p><small>Case UPI-240-0831<br>Last checked: ${S.checked}</small></p><p role="status">${msg}</p>`;
+ c.innerHTML=customer()+foot;s.innerHTML=shop()+foot;
+ document.getElementById('bank').innerHTML=bank();
+}
+const c=document.getElementById('c'),s=document.getElementById('s'),net=document.getElementById('net');
+function check(fromShop){
+ if(net.value==='off'){msg=`Offline. Could not check. Status shown is from: ${S.checked}.`;return render()}
+ busy=true;msg=net.value==='slow'?'Network is slow. Checking…':'Checking…';render();
+ const run=S;
+ setTimeout(()=>{if(S!==run)return;busy=false;S.checked=now();msg='';
+  if(fromShop){
+   if(S.second==='upi')S.got=true;
+   if(S.arrived)S.state=S.state==='pending'&&!S.second?'confirmed':'settled';
+   else msg='First payment has not arrived.';
+  }else msg=S.arrived?'The counter needs to check and confirm.':'No change yet.';
+  render()},net.value==='slow'?2500:400);
+}
+function load(o){S={...base,...o};busy=false;msg='';if(S.state!=='ready')S.checked=now();render()}
+const A={
+ pay:()=>{S.state='pending';S.checked=now()},
+ nodebit:()=>{S.state='failed';S.checked=now()},
+ restart:()=>Object.assign(S,base),
+ warn:()=>S.warn=true,
+ cash:()=>S.second='cash',
+ upi:()=>S.second='upi',
+ aside:()=>{S.goods='aside';S.state='saved';S.warn=false},
+ save:()=>S.state='saved',
+ got:()=>S.got=true,
+ arrive:()=>{S.arrived=true;msg='Bank update sent. Tap Check again on the counter.'},
+ reverse:()=>{S.state='reversal';S.arrived=false},
+ day:()=>S.day++,
+ refund:()=>S.refunded=true,
+ wait:()=>S.wait=true,
+ later:()=>{S.due=true;S.wait=false;S.goods=null;S.state='saved'},
+ visit:()=>S.visit=true,
+ collect:()=>{S.second='cash';S.got=true;S.due=false}
+};
+document.addEventListener('click',e=>{
+ const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.p!==undefined){net.value='ok';return load(P[t.dataset.p])}
+ const a=t.dataset.a;if(a==='reset'){net.value='ok';return load()}
+ if(a==='check')return check(!!t.closest('#s'));
+ msg='';
+ A[a]();render();
+});
+document.getElementById('presets').innerHTML=Object.keys(P).map(k=>`<button data-p="${k}">${k}</button>`).join('')+'<button data-a="reset">Reset</button>';
+load();
+</script>
+</body>
+</html>
